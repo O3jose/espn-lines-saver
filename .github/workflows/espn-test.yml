@@ -1,0 +1,30 @@
+name: ESPN access test
+on: workflow_dispatch
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Probe ESPN endpoints
+        shell: python
+        run: |
+          import json, urllib.request, urllib.error
+          H = {'User-Agent': 'Mozilla/5.0 (props)', 'Accept': 'application/json'}
+          def get(u):
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(u, headers=H), timeout=30) as r:
+                      return r.status, json.load(r)
+              except urllib.error.HTTPError as e:
+                  return e.code, None
+          SITE = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba'
+          CORE = 'https://sports.core.api.espn.com/v2/sports/basketball/leagues/nba'
+          st, sb = get(f'{SITE}/scoreboard')
+          print('scoreboard', st)
+          evs = [e for e in (sb or {}).get('events', [])]
+          pre = [e['id'] for e in evs if e['status']['type']['state'] == 'pre'] or [e['id'] for e in evs]
+          print('events', len(evs), 'testing', pre[:2])
+          for ev in pre[:2]:
+              st, d = get(f'{CORE}/events/{ev}/competitions/{ev}/odds?lang=en&region=us')
+              print(ev, 'game odds', st, 'items', len((d or {}).get('items', [])))
+              st, d = get(f'{CORE}/events/{ev}/competitions/{ev}/odds/100/propBets?lang=en&region=us&limit=1000')
+              print(ev, 'propBets', st, 'items', len((d or {}).get('items', [])), 'pages', (d or {}).get('pageCount'))
